@@ -58,6 +58,12 @@ def parse_args(argv=None):
         help="Convert only, do not connect to a frame.",
     )
     parser.add_argument(
+        "--compare", action="store_true",
+        help="Write a sheet per photo comparing the old and new conversions, "
+             "shown in the panel's real colours. Implies --no-send and "
+             "--keep-working. Sheets go in <working>/compare.",
+    )
+    parser.add_argument(
         "--force", action="store_true",
         help="Re-upload every photo, including ones the frame already has by "
              "name. Needed after a change to conversion.py, which rewrites "
@@ -76,6 +82,9 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.compare:
+        args.no_send = True
+        args.keep_working = True
 
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -114,11 +123,13 @@ def main(argv=None):
             return 1
 
         bitmap_dir = conversion.prepare_album(
-            source, working_dir, PANEL_WIDTH, PANEL_HEIGHT
+            source, working_dir, PANEL_WIDTH, PANEL_HEIGHT, compare=args.compare
         )
 
         bitmaps = sorted(bitmap_dir.glob("*.bmp"))
         logger.info("Prepared %d bitmaps in %s", len(bitmaps), bitmap_dir)
+        if args.compare:
+            logger.info("Comparison sheets in %s", working_dir / "compare")
 
         if args.no_send:
             logger.info("--no-send given, stopping before transfer")

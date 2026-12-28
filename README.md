@@ -16,8 +16,8 @@ Photos are converted on a computer and only finished bitmaps are sent to a frame
   - [Setting up the Raspberry Pi](#setting-up-the-raspberry-pi)
   - [Connecting to the Pi](#connecting-to-the-pi)
   - [Installing the onboard software](#installing-the-onboard-software)
-  - [Executing the script](#executing-the-script)
   - [Adding a wifi network to a running frame](#adding-a-wifi-network-to-a-running-frame)
+  - [Executing the script](#executing-the-script)
 - [Adding a frame](#adding-a-frame)
 - [Deploying code changes](#deploying-code-changes)
 - [Development](#development)
@@ -118,20 +118,19 @@ which saves re-imaging the card.
 
 #### First boot
 
-Insert the micro SD into the Pi and plug it in. The first boot can take ten minutes.
+Insert the micro SD into the Pi and plug it in. The first boot can take up to ten minutes.
 
 ### Connecting to the Pi
 
 #### Over a USB cable
 
-Connect a cable from your computer to the Pi's `USB` port — **not** `PWR IN`. With gadget mode enabled the Pi appears as a network device:
+Connect a cable from your computer to the Pi's `USB` port (*not** `PWR IN`). With gadget mode enabled the Pi will appear as a network device:
 
 ```bash
 ssh <username>@<hostname>.local
 ```
 
-On Windows, `.local` names over this link are resolved by Bonjour, so install it if the
-hostname is not found.
+> On Windows, this requires Bonjour, so install it if the hostname is not found.
 
 #### Over wifi
 
@@ -140,22 +139,6 @@ Once the Pi has joined your network you can reach it over wifi with the same com
 ```bash
 ssh <username>@<hostname>.local
 ```
-
-### Adding a wifi network to a running frame
-
-- Connect over usb cable or a network that it is already connected to
-- Run:
-
-```bash
-~/epaper/deploy/add-wifi.sh "<SSID>"
-```
-
-It prompts for the password rather than taking it as an argument, so the password never
-lands in `~/.bash_history` or in the process list. Set `WIFI_HIDDEN=1` for a network that
-does not broadcast its SSID, or `WIFI_PRIORITY=<n>` to change which network wins when both
-are in range (higher wins; the default is 10).
-
-> The Zero W radio is 2.4&nbsp;GHz only, so the network has to broadcast a 2.4&nbsp;GHz band.
 
 ### Installing the onboard software
 
@@ -173,7 +156,7 @@ git clone https://github.com/decmccoy/epaper-rolling-photo-display.git ~/epaper
 Waveshare driver, writes this frame's settings file, and renders and enables both systemd
 units for the current user. It is safe to re-run.
 
-Then review this frame's settings and restart to pick them up:
+Review this frame's settings and restart to pick them up:
 
 ```bash
 sudo nano /etc/epaper/epaper.env
@@ -201,6 +184,22 @@ EPAPER_DEBUG=1 ~/epaper/.venv/bin/python -m pi.main_loop
 > folder. Sourcing it first is what makes the debug run match what the service does.
 > `EPAPER_DEBUG=1` on the command line still wins over anything in the file.
 
+### Adding a wifi network to a running frame
+
+- Connect over usb cable or a network that it is already connected to
+- Run:
+
+```bash
+~/epaper/deploy/add-wifi.sh "<SSID>"
+```
+
+It prompts for the password rather than taking it as an argument, so the password never
+lands in `~/.bash_history` or in the process list. Set `WIFI_HIDDEN=1` for a network that
+does not broadcast its SSID, or `WIFI_PRIORITY=<n>` to change which network wins when both
+are in range (higher wins; the default is 10).
+
+> The Zero W radio is 2.4&nbsp;GHz only, so the network has to broadcast a 2.4&nbsp;GHz band.
+
 ### Executing the script
 
 Install the desktop dependencies:
@@ -209,12 +208,12 @@ Install the desktop dependencies:
 pip install -r requirements-sender.txt
 ```
 
-- If necessary, create and fill out `frames.json` (see `EXAMPLE_frames.json` or below)
+- If necessary, create and fill out `frames.json` (see [EXAMPLE_frames.json](EXAMPLE_frames.json))
 - Download all the photos as a zip file
 - Run the following command in the base directory:
 
 ```bash
-python -m sender.load_photos --zip "path/to/album.zip"
+python -m sender.load_photos --zip "path/to/album.zip" --target parents
 ```
 
 `frames.json` names each frame, and those names are what `--target` matches:
@@ -245,39 +244,28 @@ python -m sender.load_photos --zip "path/to/album.zip"
 | `--zip` | The exported album zip. Required. |
 | `--album` | Subfolder inside the zip. Omit to use everything. |
 | `--target` | Frame to send to, by name. Repeatable. Omit to send to all of them. |
-| `--no-send` | Convert only. Use this to eyeball the bitmaps first. |
+| `--no-send` | Convert only. |
 | `--force` | Re-upload every photo, not just the ones the frame is missing. |
 | `--keep-working` | Leave the intermediate JPEGs in place for inspection. |
 | `--config` | Point at a different settings file. |
 | `--verbose` | Log every file, not just a summary per photo. |
 
-Photos are converted once and then sent to each frame in turn. To load one frame only:
-
-```bash
-python -m sender.load_photos --zip "path/to/album.zip" --target living-room
-```
-
 > Each frame is reported separately and the command exits non-zero if any of them failed.
 
-Photos are matched by filename. A bitmap whose name the frame already has is left alone,
+Photos are matched by filename. A bitmap whose name the frame already has is left as is,
 and a name the album no longer contains is deleted from the frame.
 
 > The one thing this cannot see is a photo whose **content** changed while its **name** stayed
 > the same. That is rare for photos, but it is guaranteed after any edit to `conversion.py`. Send with `--force` to send all the photos:
 >
 > ```bash
-> python -m sender.load_photos --zip "path/to/album.zip" --force
+> python -m sender.load_photos --zip "path/to/album.zip" --force --target parents
 > ```
 
 ## Adding a frame
 
 - Follow the steps above except with its own hostname, username and wifi. You can use the same public key
-- Add another entry to `frames.json` on the computer, with its hostname, username and `remote_photos_path`
-- To send it photos on its own, use:
-
-    ```bash
-    python -m sender.load_photos --zip "path/to/album.zip" --target <name>
-    ```
+- Add another entry to `frames.json`, with the hostname, username and `remote_photos_path`
 
 ## Deploying code changes
 

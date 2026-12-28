@@ -133,6 +133,18 @@ def connect(settings):
     return client
 
 
+def _open_sftp(client, timeout=30):
+    """
+    Open an SFTP session that with a timeout to prevent hanging.
+    """
+    transport = client.get_transport()
+    transport.set_keepalive(15)
+    channel = transport.open_session(timeout=timeout)
+    channel.settimeout(timeout)
+    channel.invoke_subsystem("sftp")
+    return paramiko.SFTPClient(channel)
+
+
 def _ensure_remote_dir(sftp, remote_dir):
     """Create a remote directory and any missing parents."""
     created = False
@@ -195,7 +207,7 @@ def mirror_to_pi(client, local_dir, remote_dir, force=False):
         if path.is_file() and path.suffix.lower() == ".bmp"
     }
 
-    sftp = client.open_sftp()
+    sftp = _open_sftp(client)
     try:
         _ensure_remote_dir(sftp, remote_dir)
 
