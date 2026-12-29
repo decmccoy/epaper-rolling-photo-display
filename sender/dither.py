@@ -28,8 +28,7 @@ IDEAL_PALETTE = (
     (255, 128, 0),    # orange
 )
 
-# What the panel actually shows for each ink, same order. Measured by Pimoroni
-# for the Inky Impression, which uses the same 5.65in ACeP panel.
+# What the panel actually shows for each ink, same order.
 MEASURED_PALETTE = (
     (57, 48, 57),     # black
     (255, 255, 255),  # white
@@ -49,9 +48,7 @@ DITHER_SATURATION = 1.0
 # Fraction of each pixel's error passed on. Below 1 sounds like a cure for
 # colour bleed, but with inks this far apart it creates dead zones: anything
 # near black never builds up enough error to pick a lighter ink, so shadows
-# crush to solid black. Clamping each pixel (see error_diffuse) already stops
-# runaway error, so leave this at 1. Atkinson dithering, which drops a quarter
-# of the error by design, was tried and washed out pale backgrounds.
+# crush to solid black.
 DITHER_STRENGTH = 1.0
 
 # Tone adjustment before dithering. Keep it gentle: a stronger push (1.3
@@ -59,6 +56,13 @@ DITHER_STRENGTH = 1.0
 # into solid black.
 AUTOCONTRAST_CUTOFF = 0.5     # percent of darkest/lightest pixels to clip
 SATURATION_BOOST = 1.1
+
+# How much saturation to take out of orange.
+ORANGE_REDUCTION = 0.15
+ORANGE_HUE = 25
+ORANGE_FULL = 10
+ORANGE_FADE = 25
+
 SHARPEN_RADIUS = 1
 SHARPEN_PERCENT = 60
 
@@ -115,6 +119,32 @@ def _content_box(image):
     )
 
 
+def _reduce_orange(image, amount):
+    """
+    Desaturate orange hues, keeping their brightness and all other colours.
+
+    Parameters:
+        image (Image.Image): Source RGB image.
+        amount (float): Fraction of orange's saturation to remove, 0-1.
+
+    Returns:
+        Image.Image: An adjusted RGB copy, or the image itself if amount is 0.
+    """
+    if amount <= 0:
+        return image
+    rgb = np.asarray(image, dtype=np.float64)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    chroma = rgb.max(axis=2) - rgb.min(axis=2)
+    hue = 60 * (g - b) / np.maximum(chroma, 1)
+    distance = np.abs(hue - ORANGE_HUE)
+    weight = np.clip((ORANGE_FADE - distance) / (ORANGE_FADE - ORANGE_FULL), 0, 1)
+    weight = np.where((r >= g) & (r >= b), weight, 0) * amount
+
+    luma = rgb @ [0.299, 0.587, 0.114]
+    result = rgb + (luma[..., None] - rgb) * weight[..., None]
+    return Image.fromarray(np.clip(np.round(result), 0, 255).astype(np.uint8))
+
+
 def _lift_shadows(image, lift):
     """
     Brighten only the darkest tones, leaving midtones and highlights alone.
@@ -155,11 +185,9 @@ def enhance(image):
         return image
 
     photo = image.crop(box)
-    # preserve_tone stretches brightness only, so a photo with a colour cast
-    # keeps it rather than having each channel stretched independently.
     photo = ImageOps.autocontrast(photo, cutoff=AUTOCONTRAST_CUTOFF, preserve_tone=True)
     photo = ImageEnhance.Color(photo).enhance(SATURATION_BOOST)
-    # Dithering softens edges, so a little sharpening first keeps detail.
+    photo = _reduce_orange(photo, ORANGE_REDUCTION)
     photo = photo.filter(
         ImageFilter.UnsharpMask(radius=SHARPEN_RADIUS, percent=SHARPEN_PERCENT, threshold=2)
     )
