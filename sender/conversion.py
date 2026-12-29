@@ -22,6 +22,9 @@ ACCEPTED_IMAGE_TYPES = (".heic", ".heif", ".jpg", ".jpeg", ".png")
 FONT_SIZE = 20
 FONT = ImageFont.load_default(size=FONT_SIZE)
 
+# White space around the date stamp, in pixels.
+STAMP_PADDING = 4
+
 # EXIF tags. The "taken" date lives in a nested block, not the top level.
 EXIF_IFD = 0x8769
 DATE_TIME_ORIGINAL = 0x9003
@@ -187,10 +190,13 @@ def draw_date_stamp(bitmap, date_stamp):
     draw = ImageDraw.Draw(bitmap)
     draw.fontmode = "1"
     left, top, right, bottom = draw.textbbox((0, 0), date_stamp, font=FONT)
-    x = bitmap.width - (right - left) - 6
-    y = bitmap.height - (bottom - top) - 6
+    x = bitmap.width - (right - left) - STAMP_PADDING
+    y = bitmap.height - (bottom - top) - STAMP_PADDING
 
-    draw.rectangle([x - 6, y - 6, bitmap.width, bitmap.height], fill=white)
+    draw.rectangle(
+        [x - STAMP_PADDING, y - STAMP_PADDING, bitmap.width, bitmap.height],
+        fill=white,
+    )
     draw.text((x - left, y - top), date_stamp, font=FONT, fill=black)
 
 
