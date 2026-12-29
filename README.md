@@ -3,7 +3,7 @@
 # Raspberry Pi Epaper Photo Frame
 
 This project displays photos on an Epaper photo frame using a connected Raspberry Pi Zero.
-This repo holds both the onboard software for the Pi and the script to convert photos on a
+This repo holds both the onboard software for the Pi and the scripts to convert photos on a
 computer and send them to the Pi over the network.
 
 Photos are converted on a computer and only finished bitmaps are sent to a frame.
@@ -17,7 +17,7 @@ Photos are converted on a computer and only finished bitmaps are sent to a frame
   - [Connecting to the Pi](#connecting-to-the-pi)
   - [Installing the onboard software](#installing-the-onboard-software)
   - [Adding a wifi network to a running frame](#adding-a-wifi-network-to-a-running-frame)
-  - [Executing the script](#executing-the-script)
+  - [Loading photos](#loading-photos)
 - [Adding a frame](#adding-a-frame)
 - [Deploying code changes](#deploying-code-changes)
 - [Development](#development)
@@ -69,9 +69,12 @@ git clone https://github.com/decmccoy/epaper-rolling-photo-display.git
 
 ```text
 ├── sender/
-│   ├── load_photos.py      # CLI entry point
+│   ├── prepare.py          # step 1: unzip and convert an album
+│   ├── send.py             # step 2: send the result to the frames
+│   ├── common.py           # settings
 │   ├── conversion.py       # HEIC/JPG/PNG -> 7-colour bitmap
 │   └── transfer.py         # SFTP mirror to a frame
+├── prepared/       # output of step 1, input of step 2
 ├── frames.json     # one entry per frame
 └── requirements-sender.txt
 ```
@@ -200,7 +203,7 @@ are in range (higher wins; the default is 10).
 
 > The Zero W radio is 2.4&nbsp;GHz only, so the network has to broadcast a 2.4&nbsp;GHz band.
 
-### Executing the script
+### Loading photos
 
 Install the desktop dependencies:
 
@@ -210,10 +213,18 @@ pip install -r requirements-sender.txt
 
 - If necessary, create and fill out `frames.json` (see [EXAMPLE_frames.json](EXAMPLE_frames.json))
 - Download all the photos as a zip file
-- Run the following command in the base directory:
+- In the base directory, convert the photos:
 
 ```bash
-python -m sender.load_photos --zip "path/to/album.zip" --target parents
+python -m sender.prepare --zip "path/to/album.zip"
+```
+
+> The results will be in `prepared/bitmap/`.
+
+- Send:
+
+```bash
+python -m sender.send --target parents
 ```
 
 `frames.json` names each frame, and those names are what `--target` matches:
@@ -239,27 +250,37 @@ python -m sender.load_photos --zip "path/to/album.zip" --target parents
 
 `remote_photos_path` is that frame's `EPAPER_DATA` plus `/photos`.
 
+`sender.prepare` flags:
+
 | Flag | Effect |
 | --- | --- |
 | `--zip` | The exported album zip. Required. |
 | `--album` | Subfolder inside the zip. Omit to use everything. |
-| `--target` | Frame to send to, by name. Repeatable. Omit to send to all of them. |
-| `--no-send` | Convert only. |
-| `--force` | Re-upload every photo, not just the ones the frame is missing. |
-| `--keep-working` | Leave the intermediate JPEGs in place for inspection. |
-| `--config` | Point at a different settings file. |
+| `--compare` | Also write a sheet per photo to `prepared/compare/`, comparing the old and new conversions. |
 | `--verbose` | Log every file, not just a summary per photo. |
 
+`sender.send` flags:
+
+| Flag | Effect |
+| --- | --- |
+| `--target` | Frame to send to, by name. Repeatable. Omit to send to all of them. |
+| `--force` | Re-upload every photo, not just the ones the frame is missing. |
+| `--config` | Point at a different settings file. |
+| `--verbose` | Log extra detail. |
+
 > Each frame is reported separately and the command exits non-zero if any of them failed.
+> It refuses to send if the last `sender.prepare` did not finish, because photos missing from
+> `prepared/` are deleted from the frame.
 
 Photos are matched by filename. A bitmap whose name the frame already has is left as is,
 and a name the album no longer contains is deleted from the frame.
 
 > The one thing this cannot see is a photo whose **content** changed while its **name** stayed
-> the same. That is rare for photos, but it is guaranteed after any edit to `conversion.py`. Send with `--force` to send all the photos:
+> the same. That is rare for photos, but it is guaranteed after any edit to `conversion.py`. Convert the photos again, then send with `--force` to send all the photos:
 >
 > ```bash
-> python -m sender.load_photos --zip "path/to/album.zip" --force --target parents
+> python -m sender.prepare --zip "path/to/album.zip"
+> python -m sender.send --force --target parents
 > ```
 
 ## Adding a frame
@@ -298,13 +319,6 @@ Every setting in `pi/config.py` has an environment variable override, listed in 
 On a real frame the ones that vary per device are set in `/etc/epaper/epaper.env`; the rest
 keep their defaults. Photos and display state live in `~/epaper-data`, deliberately outside
 the git working tree so that a deploy's `git reset --hard` can never delete them.
-
-The sender converts without touching a frame, which is the quickest way to check a
-conversion change:
-
-```bash
-python -m sender.load_photos --zip "path/to/album.zip" --no-send --keep-working
-```
 
 ## Authors
 

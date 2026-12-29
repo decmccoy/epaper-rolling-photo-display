@@ -94,8 +94,6 @@ def read_targets(config_path, wanted=None):
             chosen[name] = targets[name]
         targets = chosen
 
-    # Validate everything selected before any slow work starts, so a typo in one
-    # frame's settings does not surface after the other frame is already loaded.
     return {
         name: _validate_settings(settings, f"frame '{name}' in {config_path}")
         for name, settings in targets.items()

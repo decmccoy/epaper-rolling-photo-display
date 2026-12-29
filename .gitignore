@@ -6,8 +6,8 @@ __pycache__/
 .venv/
 venv/
 
-# Folders produced by the sender script
-working/
+# Folder produced by sender.prepare
+prepared/
 
 # Photo and display state on the Pi
 epaper-data/

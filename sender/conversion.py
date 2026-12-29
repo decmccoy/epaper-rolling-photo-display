@@ -16,7 +16,7 @@ from datetime import datetime
 from PIL import Image, ImageDraw, ImageOps, ImageFont
 from pillow_heif import register_heif_opener
 
-from sender import dither
+from sender import common, dither
 
 logger = logging.getLogger(__name__)
 
@@ -372,7 +372,7 @@ def write_comparison(
     return destination
 
 
-def prepare_album(source_dir, working_dir, panel_width, panel_height, compare=False):
+def prepare_album(source_dir, prepared_dir, panel_width, panel_height, compare=False):
     """
     Run every photo in a directory through the full conversion pipeline.
 
@@ -383,26 +383,27 @@ def prepare_album(source_dir, working_dir, panel_width, panel_height, compare=Fa
 
     Parameters:
         source_dir (Path): Directory of unzipped photos.
-        working_dir (Path): Scratch directory for intermediate output.
+        prepared_dir (Path): Directory for the bitmaps and every
+            intermediate stage.
         panel_width (int): Panel width in pixels.
         panel_height (int): Panel height in pixels.
-        compare (bool): Also write a sheet per photo to working_dir/compare,
+        compare (bool): Also write a sheet per photo to prepared_dir/compare,
             showing the older conversions next to the current one.
 
     Returns:
         Path: Directory containing the finished bitmaps with embedded date stamps.
     """
-    working_dir = Path(working_dir)
-    jpg_dir = working_dir / "jpg"
-    fitted_dir = working_dir / "fitted"
-    enhanced_dir = working_dir / "enhanced"
-    stamped_fitted_dir = working_dir / "fitted_stamped"
-    bitmap_dir = working_dir / "bitmap"
-    metadata_dir = working_dir / "metadata"
-    compare_dir = working_dir / "compare"
-    legacy_stamped_dir = working_dir / "compare_legacy_stamped"
-    previous_enhanced_dir = working_dir / "compare_previous_enhanced"
-    previous_stamped_dir = working_dir / "compare_previous_stamped"
+    prepared_dir = Path(prepared_dir)
+    jpg_dir = prepared_dir / "jpg"
+    fitted_dir = prepared_dir / "fitted"
+    enhanced_dir = prepared_dir / "enhanced"
+    stamped_fitted_dir = prepared_dir / "fitted_stamped"
+    bitmap_dir = prepared_dir / common.BITMAP_DIR_NAME
+    metadata_dir = prepared_dir / "metadata"
+    compare_dir = prepared_dir / "compare"
+    legacy_stamped_dir = prepared_dir / "compare_legacy_stamped"
+    previous_enhanced_dir = prepared_dir / "compare_previous_enhanced"
+    previous_stamped_dir = prepared_dir / "compare_previous_stamped"
 
     photos = find_photos(source_dir)
     if not photos:
