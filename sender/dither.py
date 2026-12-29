@@ -349,9 +349,7 @@ def to_panel(image):
     """
     Dither an image against the panel's real colours.
 
-    Expects an image that has already been through enhance(). That is a
-    separate step so it can run before the date stamp is drawn: the stamp's
-    pure white box would otherwise take up most of autocontrast's cutoff.
+    Expects an image that has already been through enhance().
 
     Parameters:
         image (Image.Image): Source image at panel size.
