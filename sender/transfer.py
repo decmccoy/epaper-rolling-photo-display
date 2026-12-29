@@ -94,8 +94,6 @@ def read_targets(config_path, wanted=None):
             chosen[name] = targets[name]
         targets = chosen
 
-    # Validate everything selected before any slow work starts, so a typo in one
-    # frame's settings does not surface after the other frame is already loaded.
     return {
         name: _validate_settings(settings, f"frame '{name}' in {config_path}")
         for name, settings in targets.items()
@@ -133,6 +131,18 @@ def connect(settings):
     return client
 
 
+def _open_sftp(client, timeout=30):
+    """
+    Open an SFTP session that with a timeout to prevent hanging.
+    """
+    transport = client.get_transport()
+    transport.set_keepalive(15)
+    channel = transport.open_session(timeout=timeout)
+    channel.settimeout(timeout)
+    channel.invoke_subsystem("sftp")
+    return paramiko.SFTPClient(channel)
+
+
 def _ensure_remote_dir(sftp, remote_dir):
     """Create a remote directory and any missing parents."""
     created = False
@@ -145,9 +155,6 @@ def _ensure_remote_dir(sftp, remote_dir):
             sftp.mkdir(built)
             created = True
 
-    # The frame reads EPAPER_DATA from /etc/epaper/epaper.env, which the sender
-    # cannot see. If the photo folder was not already there, the frame is almost
-    # certainly watching a different one and these uploads will go nowhere.
     if created:
         logger.warning(
             "Created %s - it did not exist. Check EPAPER_DATA in "
@@ -195,7 +202,7 @@ def mirror_to_pi(client, local_dir, remote_dir, force=False):
         if path.is_file() and path.suffix.lower() == ".bmp"
     }
 
-    sftp = client.open_sftp()
+    sftp = _open_sftp(client)
     try:
         _ensure_remote_dir(sftp, remote_dir)
 
