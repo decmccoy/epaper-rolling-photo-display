@@ -1,10 +1,7 @@
 """Colour handling for the 7-colour ACeP panel: tone adjustment and dithering.
 
 The panel cannot show the pure RGB primaries its colour names suggest. Its
-"green" is a dark olive, its "white" a light grey and its "black" a dark
-purple-grey. Dithering against ideal RGB values therefore makes the wrong
-choices: it sends bright greens to an ink that comes out muddy and spreads error
-as if the panel had far more range than it does.
+"green" is a dark olive, its "white" a light grey and its "black" a dark purple-grey.
 
 So the dither here works against a palette measured off the real panel, but the
 bitmap it writes still uses the ideal RGB values. The Waveshare driver on the Pi
@@ -40,9 +37,7 @@ MEASURED_PALETTE = (
 )
 
 # How far the dither palette sits towards the measured colours: 0 is the ideal
-# palette, 1 the measured one. Pimoroni default to halfway, but in testing that
-# made the dither treat the green ink as far brighter than it is and avoid it
-# for foliage, which then came out grey. Fully measured gave the truest colour.
+# palette, 1 the measured one.
 DITHER_SATURATION = 1.0
 
 # Fraction of each pixel's error passed on. Below 1 sounds like a cure for
@@ -240,27 +235,27 @@ def _nearest_lut(palette):
     return distances.argmin(axis=1).astype(np.uint8).tobytes()
 
 
-def _level_table(linear):
-    """
-    Build a table from a 0-1 channel value, in _LEVEL_STEPS steps, to LUT level.
+# Fine enough that the darkest linear values still reach separate LUT levels.
+_LEVEL_STEPS = 4096
 
-    The LUT is spaced evenly in sRGB, so linear values are encoded first.
+
+def _level_table():
+    """
+    Build a table from a 0-1 linear value, in _LEVEL_STEPS steps, to LUT level.
+
+    The LUT is spaced evenly in sRGB, so the linear values are encoded first.
     """
     values = np.arange(_LEVEL_STEPS + 1) / _LEVEL_STEPS
-    if linear:
-        values = np.where(
-            values <= 0.0031308, values * 12.92, 1.055 * values ** (1 / 2.4) - 0.055
-        )
+    values = np.where(
+        values <= 0.0031308, values * 12.92, 1.055 * values ** (1 / 2.4) - 0.055
+    )
     return np.round(values * (_LUT_LEVELS - 1)).astype(int).tolist()
 
 
-# Fine enough that the darkest linear values still reach separate LUT levels.
-_LEVEL_STEPS = 4096
-_LEVEL_OF_LINEAR = _level_table(linear=True)
-_LEVEL_OF_SRGB = _level_table(linear=False)
+_LEVEL_OF_LINEAR = _level_table()
 
 
-def error_diffuse(image, palette, strength=DITHER_STRENGTH, linear=True):
+def error_diffuse(image, palette, strength=DITHER_STRENGTH):
     """
     Dither an image to a palette with serpentine Floyd-Steinberg.
 
@@ -276,22 +271,15 @@ def error_diffuse(image, palette, strength=DITHER_STRENGTH, linear=True):
         image (Image.Image): Source image.
         palette (tuple): RGB colours to dither to.
         strength (float): Fraction of each pixel's error passed on.
-        linear (bool): False spreads error in sRGB, as an earlier version did.
 
     Returns:
         bytearray: One palette index per pixel, row-major.
     """
     palette = tuple(tuple(float(v) for v in colour) for colour in palette)
     lut = _nearest_lut(palette)
-    rgb = np.asarray(image.convert("RGB"), dtype=np.float64)
-    if linear:
-        rgb = _srgb_to_linear(rgb)
-        inks = _srgb_to_linear(palette).tolist()
-        level_of = _LEVEL_OF_LINEAR
-    else:
-        rgb = rgb / 255.0
-        inks = (np.array(palette) / 255.0).tolist()
-        level_of = _LEVEL_OF_SRGB
+    rgb = _srgb_to_linear(image.convert("RGB"))
+    inks = _srgb_to_linear(palette).tolist()
+    level_of = _LEVEL_OF_LINEAR
     height, width, _ = rgb.shape
     reds = rgb[..., 0].ravel().tolist()
     greens = rgb[..., 1].ravel().tolist()
@@ -341,21 +329,19 @@ def error_diffuse(image, palette, strength=DITHER_STRENGTH, linear=True):
     return out
 
 
-def indices_to_image(indices, size, palette=IDEAL_PALETTE):
+def indices_to_image(indices, size):
     """
-    Wrap palette indices in a paletted image.
+    Wrap palette indices in a paletted image using IDEAL_PALETTE.
 
     Parameters:
         indices (bytes): One palette index per pixel, row-major.
         size (tuple[int, int]): Width and height.
-        palette (tuple): RGB colours for the indices. Use IDEAL_PALETTE for
-            anything sent to the panel, MEASURED_PALETTE to preview it.
 
     Returns:
         Image.Image: A mode "P" image.
     """
     image = Image.frombytes("P", size, bytes(indices))
-    image.putpalette([round(v) for colour in palette for v in colour])
+    image.putpalette([v for colour in IDEAL_PALETTE for v in colour])
     return image
 
 
@@ -375,60 +361,3 @@ def to_panel(image):
     """
     indices = error_diffuse(image, dither_palette())
     return indices_to_image(indices, image.size)
-
-
-def legacy_quantize(image):
-    """
-    The original conversion: Pillow's Floyd-Steinberg against ideal RGB.
-
-    Kept so --compare can show the old result next to the new one.
-
-    Returns:
-        Image.Image: A mode "P" image using IDEAL_PALETTE.
-    """
-    palette_image = Image.new("P", (1, 1))
-    palette_image.putpalette([v for colour in IDEAL_PALETTE for v in colour])
-    return image.convert("RGB").quantize(
-        palette=palette_image, dither=Image.Dither.FLOYDSTEINBERG
-    )
-
-
-def previous_enhance(image):
-    """
-    The earlier, stronger enhancement. Kept only for --compare.
-
-    Returns:
-        Image.Image: An adjusted RGB copy.
-    """
-    image = ImageOps.autocontrast(image.convert("RGB"), cutoff=1, preserve_tone=True)
-    image = ImageEnhance.Color(image).enhance(1.3)
-    image = ImageEnhance.Contrast(image).enhance(1.1)
-    return image.filter(ImageFilter.UnsharpMask(radius=1, percent=60, threshold=2))
-
-
-def previous_to_panel(image):
-    """
-    The earlier dither, which spread error in sRGB. Kept only for --compare.
-
-    Parameters:
-        image (Image.Image): An image that has been through previous_enhance().
-
-    Returns:
-        Image.Image: A mode "P" image using IDEAL_PALETTE.
-    """
-    indices = error_diffuse(image, dither_palette(), linear=False)
-    return indices_to_image(indices, image.size)
-
-
-def simulate_panel(paletted):
-    """
-    Show roughly what a panel bitmap will look like on the real panel.
-
-    Parameters:
-        paletted (Image.Image): A mode "P" image using IDEAL_PALETTE indices.
-
-    Returns:
-        Image.Image: An RGB image in the panel's measured colours.
-    """
-    indices = paletted.tobytes()
-    return indices_to_image(indices, paletted.size, MEASURED_PALETTE).convert("RGB")

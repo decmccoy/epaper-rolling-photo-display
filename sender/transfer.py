@@ -155,9 +155,6 @@ def _ensure_remote_dir(sftp, remote_dir):
             sftp.mkdir(built)
             created = True
 
-    # The frame reads EPAPER_DATA from /etc/epaper/epaper.env, which the sender
-    # cannot see. If the photo folder was not already there, the frame is almost
-    # certainly watching a different one and these uploads will go nowhere.
     if created:
         logger.warning(
             "Created %s - it did not exist. Check EPAPER_DATA in "

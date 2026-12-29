@@ -2,9 +2,6 @@
 
     python -m sender.send
     python -m sender.send --target living-room
-
-Every frame uses the same panel, so one prepared album can be sent to any
-number of them. The prepared directory is only read, so this can be re-run.
 """
 
 import argparse
@@ -87,8 +84,7 @@ def main(argv=None):
             finally:
                 client.close()
         except Exception as error:
-            # Deliberately broad: a frame that is unplugged, asleep or on a
-            # different network doesn't prevent others getting photos.
+            # Issue on one frame doesn't prevent others receiving photos.
             # Every failure is reported and turns into a non-zero exit below.
             logger.error("%s: %s", name, error)
             results.append((name, False, f"FAILED - {error}"))

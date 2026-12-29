@@ -256,7 +256,6 @@ python -m sender.send --target parents
 | --- | --- |
 | `--zip` | The exported album zip. Required. |
 | `--album` | Subfolder inside the zip. Omit to use everything. |
-| `--compare` | Also write a sheet per photo to `prepared/compare/`, comparing the old and new conversions. |
 | `--verbose` | Log every file, not just a summary per photo. |
 
 `sender.send` flags:

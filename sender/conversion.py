@@ -1,9 +1,4 @@
-"""Turn an album of ordinary photos into bitmaps the ACeP panel can render.
-
-All of this runs on your computer, never on the Pi. Decoding HEIC and dithering
-to a 7-colour palette takes seconds here and a very long time on an ARMv6 Zero W,
-so the Pi only ever receives finished bitmaps.
-"""
+"""On-computer conversion of an album of ordinary photos into bitmaps."""
 
 import json
 import logging
@@ -27,8 +22,6 @@ ACCEPTED_IMAGE_TYPES = (".heic", ".heif", ".jpg", ".jpeg", ".png")
 
 FONT_SIZE = 20
 FONT = font = ImageFont.truetype("arial.ttf", FONT_SIZE)
-
-COMPARE_LABEL_HEIGHT = 28
 
 
 def unzip_album(zip_path, extract_to):
@@ -217,7 +210,7 @@ def fit_to_panel(image_path, destination_folder, target_width, target_height):
     return destination
 
 
-def enhance_for_panel(image_path, destination_folder, enhance=dither.enhance):
+def enhance_for_panel(image_path, destination_folder):
     """
     Adjust tone, colour and sharpness so the photo survives the panel.
 
@@ -227,7 +220,6 @@ def enhance_for_panel(image_path, destination_folder, enhance=dither.enhance):
     Parameters:
         image_path (Path): Source JPEG, already at panel size.
         destination_folder (Path): Directory to write the result into.
-        enhance (Callable): The adjustment to apply, image in and image out.
 
     Returns:
         Path: The path of the written JPEG.
@@ -237,7 +229,7 @@ def enhance_for_panel(image_path, destination_folder, enhance=dither.enhance):
     destination = destination_folder / Path(image_path).name
 
     with Image.open(image_path) as image:
-        enhance(image).save(destination, "JPEG", quality=95)
+        dither.enhance(image).save(destination, "JPEG", quality=95)
 
     logger.debug("Enhanced %s", destination.name)
     return destination
@@ -246,9 +238,6 @@ def enhance_for_panel(image_path, destination_folder, enhance=dither.enhance):
 def to_panel_bitmap(image_path, destination_folder):
     """
     Dither an image down to the panel's seven colours and save it as a bitmap.
-
-    The dither works against the panel's measured colours, but the bitmap is
-    written with the ideal values the driver expects. See dither.py.
 
     Parameters:
         image_path (Path): Source JPEG, already at panel size and enhanced.
@@ -316,70 +305,12 @@ def add_date_stamp_to_jpeg(jpeg_path, destination_folder, date_stamp=None):
     return destination
 
 
-def write_comparison(
-    original_path, legacy_input_path, previous_input_path, enhanced_input_path,
-    destination_folder,
-):
-    """
-    Write a 2x2 sheet comparing the older and current conversions of one photo.
-
-    Dithered results are shown in the panel's measured colours, so the sheet
-    approximates what the frame will really look like rather than showing the
-    idealised bitmap colours, which no panel can produce.
-
-    Parameters:
-        original_path (Path): The fitted photo, before any colour work.
-        legacy_input_path (Path): Fitted and stamped, as the old pipeline saw it.
-        previous_input_path (Path): Fitted, enhanced the earlier way and stamped.
-        enhanced_input_path (Path): Fitted, enhanced and stamped.
-        destination_folder (Path): Directory to write the PNG sheet into.
-
-    Returns:
-        Path: The path of the written sheet.
-    """
-    destination_folder = Path(destination_folder)
-    destination_folder.mkdir(parents=True, exist_ok=True)
-    destination = destination_folder / f"{Path(original_path).stem}.png"
-
-    with Image.open(original_path) as original, \
-            Image.open(legacy_input_path) as legacy_input, \
-            Image.open(previous_input_path) as previous_input, \
-            Image.open(enhanced_input_path) as enhanced_input:
-        original = original.convert("RGB")
-        tiles = [
-            ("Original photo", original),
-            ("Original conversion: Pillow, ideal palette",
-             dither.simulate_panel(dither.legacy_quantize(legacy_input))),
-            ("Previous: strong enhancement, sRGB error",
-             dither.simulate_panel(dither.previous_to_panel(previous_input))),
-            ("Current: gentle enhancement, linear-light error",
-             dither.simulate_panel(dither.to_panel(enhanced_input))),
-        ]
-
-    tile_w, tile_h = original.size
-    cell_h = tile_h + COMPARE_LABEL_HEIGHT
-    sheet = Image.new("RGB", (tile_w * 2, cell_h * 2), (40, 40, 40))
-    draw = ImageDraw.Draw(sheet)
-    label_font = ImageFont.truetype("arial.ttf", 16)
-    for position, (label, tile) in enumerate(tiles):
-        x = (position % 2) * tile_w
-        y = (position // 2) * cell_h
-        draw.text((x + 8, y + 5), label, font=label_font, fill=(235, 235, 235))
-        sheet.paste(tile, (x, y + COMPARE_LABEL_HEIGHT))
-
-    sheet.save(destination)
-    logger.debug("Wrote comparison %s", destination.name)
-    return destination
-
-
-def prepare_album(source_dir, prepared_dir, panel_width, panel_height, compare=False):
+def prepare_album(source_dir, prepared_dir, panel_width, panel_height):
     """
     Run every photo in a directory through the full conversion pipeline.
 
-    Intermediate stages are kept on disk so a bad conversion can be inspected
-    rather than guessed at. Metadata (e.g., photograph date) is extracted from
-    the original image's EXIF data and used for date stamps before dithering to
-    the panel's 7-colour palette, resulting in better quality rendering.
+    Metadata (e.g. date) is extracted from the original image's EXIF data and 
+    used for date stamps before dithering to the 7-colour palette.
 
     Parameters:
         source_dir (Path): Directory of unzipped photos.
@@ -387,8 +318,6 @@ def prepare_album(source_dir, prepared_dir, panel_width, panel_height, compare=F
             intermediate stage.
         panel_width (int): Panel width in pixels.
         panel_height (int): Panel height in pixels.
-        compare (bool): Also write a sheet per photo to prepared_dir/compare,
-            showing the older conversions next to the current one.
 
     Returns:
         Path: Directory containing the finished bitmaps with embedded date stamps.
@@ -400,10 +329,6 @@ def prepare_album(source_dir, prepared_dir, panel_width, panel_height, compare=F
     stamped_fitted_dir = prepared_dir / "fitted_stamped"
     bitmap_dir = prepared_dir / common.BITMAP_DIR_NAME
     metadata_dir = prepared_dir / "metadata"
-    compare_dir = prepared_dir / "compare"
-    legacy_stamped_dir = prepared_dir / "compare_legacy_stamped"
-    previous_enhanced_dir = prepared_dir / "compare_previous_enhanced"
-    previous_stamped_dir = prepared_dir / "compare_previous_stamped"
 
     photos = find_photos(source_dir)
     if not photos:
@@ -427,21 +352,6 @@ def prepare_album(source_dir, prepared_dir, panel_width, panel_height, compare=F
             )
 
             to_panel_bitmap(stamped_fitted, bitmap_dir)
-
-            if compare:
-                legacy_stamped = add_date_stamp_to_jpeg(
-                    fitted, legacy_stamped_dir, date_stamp=date_stamp
-                )
-                previous_stamped = add_date_stamp_to_jpeg(
-                    enhance_for_panel(
-                        fitted, previous_enhanced_dir, enhance=dither.previous_enhance
-                    ),
-                    previous_stamped_dir,
-                    date_stamp=date_stamp,
-                )
-                write_comparison(
-                    fitted, legacy_stamped, previous_stamped, stamped_fitted, compare_dir
-                )
 
             logger.info("[%d/%d] %s", index, len(photos), photo.name)
         except Exception as error:

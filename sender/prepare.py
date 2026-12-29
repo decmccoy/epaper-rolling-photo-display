@@ -1,10 +1,6 @@
 """Unzip an album of photos and convert it to bitmaps, ready to send.
 
     python -m sender.prepare --zip "C:\\path\\to\\album.zip"
-
-Nothing here touches a frame. The results stay in the prepared directory until
-the next run replaces them, so the dithered bitmaps can be checked before
-running sender.send.
 """
 
 import argparse
@@ -32,12 +28,6 @@ def parse_args(argv=None):
     parser.add_argument(
         "--album", default=None,
         help="Subfolder inside the zip to use. Omit to use everything in it.",
-    )
-    parser.add_argument(
-        "--compare", action="store_true",
-        help="Also write a sheet per photo comparing the old and new "
-             "conversions, shown in the panel's real colours. Sheets go in "
-             "prepared/compare.",
     )
     parser.add_argument(
         "--verbose", "-v", action="store_true",
@@ -74,7 +64,7 @@ def main(argv=None):
 
     try:
         bitmap_dir = conversion.prepare_album(
-            source, prepared_dir, PANEL_WIDTH, PANEL_HEIGHT, compare=args.compare
+            source, prepared_dir, PANEL_WIDTH, PANEL_HEIGHT
         )
     except FileNotFoundError as error:
         logger.error("%s", error)
@@ -90,8 +80,6 @@ def main(argv=None):
     )
 
     logger.info("Prepared %d bitmaps in %s", len(bitmaps), bitmap_dir)
-    if args.compare:
-        logger.info("Comparison sheets in %s", prepared_dir / "compare")
     return 0
 
 
